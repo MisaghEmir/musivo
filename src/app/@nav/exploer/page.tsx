@@ -228,7 +228,7 @@ export default function Home() {
               </span>
             </div>
 
-            {/* {sortedPlaylists.length > 0 ? (
+            {sortedPlaylists.length > 0 ? (
               <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                 {sortedPlaylists.map((item) => (
                   <PlaylistCard
@@ -241,7 +241,7 @@ export default function Home() {
               <p className="py-12 text-center text-muted-foreground">
                 No playlists found.
               </p>
-            )} */}
+            )}
           </div>
         )}
       </section>

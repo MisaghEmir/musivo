@@ -1,21 +1,23 @@
-
 "use client";
 
 import { Music } from "@/config/data";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BsPause, BsPlay } from "react-icons/bs";
-import {
-  GiNextButton,
-  GiPreviousButton,
-  GiSoundOn,
-} from "react-icons/gi";
+import { GiNextButton, GiPreviousButton, GiSoundOn } from "react-icons/gi";
 import { LiaListAlt } from "react-icons/lia";
 import { useDispatch, useSelector } from "react-redux";
 import { DrawerDemo } from "./MusicList";
-import { X } from "lucide-react";
+import { X, Heart, ListPlus, Plus, Check } from "lucide-react";
 
 type MusicItem = (typeof Music)[number];
+
+type UserPlaylist = {
+  id: string;
+  name: string;
+  image: string;
+  musics: MusicItem[];
+};
 
 type RootState = {
   musicReducer: {
@@ -31,6 +33,13 @@ const MusicPlayer = () => {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
+  // Favorites and personal playlists
+  const [favorites, setFavorites] = useState<MusicItem[]>([]);
+  const [userPlaylists, setUserPlaylists] = useState<UserPlaylist[]>([]);
+  const [playlistModal, setPlaylistModal] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState("");
+  const [loadedStorage, setLoadedStorage] = useState(false);
+
   const [PlayerFill, setPlayerFill] = useState(0);
   const [MusicTime, setMusicTime] = useState("0:00");
 
@@ -40,18 +49,94 @@ const MusicPlayer = () => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const dispatch = useDispatch();
 
-  const music = useSelector(
-    (state: RootState) => state.musicReducer.state
-  );
+  const music = useSelector((state: RootState) => state.musicReducer.state);
 
-  const musicQueue = useSelector(
-    (state: RootState) => state.listReducer.state
-  );
+  const musicQueue = useSelector((state: RootState) => state.listReducer.state);
 
   const activeQueue =
-    Array.isArray(musicQueue) && musicQueue.length > 0
-      ? musicQueue
-      : Music;
+    Array.isArray(musicQueue) && musicQueue.length > 0 ? musicQueue : Music;
+
+  // Load favorites and personal playlists from localStorage
+  useEffect(() => {
+    try {
+      const savedFavorites = localStorage.getItem("musivo-favorites");
+      const savedPlaylists = localStorage.getItem("musivo-playlists");
+
+      if (savedFavorites) setFavorites(JSON.parse(savedFavorites));
+      if (savedPlaylists) setUserPlaylists(JSON.parse(savedPlaylists));
+    } catch (error) {
+      console.error("MUSIVO storage loading error:", error);
+    } finally {
+      setLoadedStorage(true);
+    }
+  }, []);
+
+  // Save favorites
+  useEffect(() => {
+    if (!loadedStorage) return;
+
+    localStorage.setItem("musivo-favorites", JSON.stringify(favorites));
+  }, [favorites, loadedStorage]);
+
+  // Save playlists
+  useEffect(() => {
+    if (!loadedStorage) return;
+
+    localStorage.setItem("musivo-playlists", JSON.stringify(userPlaylists));
+  }, [userPlaylists, loadedStorage]);
+
+  // Check favorite
+  const isFavorite =
+    !!music && favorites.some((item) => item._id === music._id);
+
+  // Add / Remove favorite
+  const toggleFavorite = () => {
+    if (!music) return;
+
+    setFavorites((current) =>
+      current.some((item) => item._id === music._id)
+        ? current.filter((item) => item._id !== music._id)
+        : [music, ...current]
+    );
+  };
+
+  // Create playlist
+  const createPlaylist = () => {
+    const name = newPlaylistName.trim();
+
+    if (!name || !music) return;
+
+    const playlist: UserPlaylist = {
+      id: `${Date.now()}`,
+      name,
+      image: music.image,
+      musics: [music],
+    };
+
+    setUserPlaylists((current) => [playlist, ...current]);
+    setNewPlaylistName("");
+  };
+
+  // Add current music to playlist
+  const addMusicToPlaylist = (playlistId: string) => {
+    if (!music) return;
+
+    setUserPlaylists((current) =>
+      current.map((playlist) =>
+        playlist.id === playlistId
+          ? {
+              ...playlist,
+              image: playlist.image || music.image,
+              musics: playlist.musics.some(
+                (item) => item._id === music._id
+              )
+                ? playlist.musics
+                : [...playlist.musics, music],
+            }
+          : playlist
+      )
+    );
+  };
 
   // Change music
   useEffect(() => {
@@ -70,9 +155,32 @@ const MusicPlayer = () => {
     });
   }, [music]);
 
+  // Recently played
+  useEffect(() => {
+    if (!music) return;
+
+    try {
+      const saved = localStorage.getItem("musivo-recently-played");
+      const history: MusicItem[] = saved ? JSON.parse(saved) : [];
+
+      const updatedHistory = [
+        music,
+        ...history.filter((item) => item._id !== music._id),
+      ].slice(0, 50);
+
+      localStorage.setItem(
+        "musivo-recently-played",
+        JSON.stringify(updatedHistory)
+      );
+    } catch (error) {
+      console.error("Recently played error:", error);
+    }
+  }, [music]);
+
   // Play / Pause
   const handlePlay = async () => {
     const audio = audioRef.current;
+
     if (!audio) return;
 
     try {
@@ -96,27 +204,27 @@ const MusicPlayer = () => {
   };
 
   // Update progress
- const updateTime = (e: React.SyntheticEvent<HTMLAudioElement>) => {
-  const audio = e.currentTarget;
+  const updateTime = (e: React.SyntheticEvent<HTMLAudioElement>) => {
+    const audio = e.currentTarget;
 
-  if (!audio.duration || !isFinite(audio.duration)) return;
+    if (!audio.duration || !isFinite(audio.duration)) return;
 
-  const progress = (audio.currentTime / audio.duration) * 100;
+    const progress = (audio.currentTime / audio.duration) * 100;
 
-  setPlayerFill(progress);
-  setMusicTime(change_time(audio.currentTime));
+    setPlayerFill(progress);
+    setMusicTime(change_time(audio.currentTime));
 
-  // Update Windows media position
-  if ("mediaSession" in navigator) {
-    try {
-      navigator.mediaSession.setPositionState({
-        duration: audio.duration,
-        playbackRate: audio.playbackRate,
-        position: audio.currentTime,
-      });
-    } catch {}
-  }
-};
+    // Update Windows media position
+    if ("mediaSession" in navigator) {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: audio.duration,
+          playbackRate: audio.playbackRate,
+          position: audio.currentTime,
+        });
+      } catch {}
+    }
+  };
 
   // Seek audio
   const FillHandle = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -149,6 +257,7 @@ const MusicPlayer = () => {
   // Mute / Unmute
   const toggleMute = () => {
     const audio = audioRef.current;
+
     if (!audio) return;
 
     const newMuted = !Muted;
@@ -225,124 +334,129 @@ const MusicPlayer = () => {
   };
 
   // Windows Media Controls + Keyboard Media Keys
-useEffect(() => {
-  if (!music || typeof navigator === "undefined" || !("mediaSession" in navigator)) {
-    return;
-  }
+  useEffect(() => {
+    if (
+      !music ||
+      typeof navigator === "undefined" ||
+      !("mediaSession" in navigator)
+    ) {
+      return;
+    }
 
-  const audio = audioRef.current;
-  if (!audio) return;
+    const audio = audioRef.current;
 
-  const mediaSession = navigator.mediaSession;
+    if (!audio) return;
 
-  // Music metadata
-  try {
-    mediaSession.metadata = new MediaMetadata({
-      title: music.name,
-      artist: music.singer,
-      album: music.album || "MUSIVO",
-      artwork: [
-        {
-          src: music.image.startsWith("http")
-            ? music.image
-            : `${window.location.origin}${music.image}`,
-          sizes: "512x512",
-          type: "image/jpeg",
-        },
-      ],
-    });
-  } catch (error) {
-    console.error("Media metadata error:", error);
-  }
+    const mediaSession = navigator.mediaSession;
 
-  // Play
-  try {
-    mediaSession.setActionHandler("play", () => {
-      audio.play().catch(console.error);
-    });
-  } catch {}
+    // Music metadata
+    try {
+      mediaSession.metadata = new MediaMetadata({
+        title: music.name,
+        artist: music.singer,
+        album: music.album || "MUSIVO",
+        artwork: [
+          {
+            src: music.image.startsWith("http")
+              ? music.image
+              : `${window.location.origin}${music.image}`,
+            sizes: "512x512",
+            type: "image/jpeg",
+          },
+        ],
+      });
+    } catch (error) {
+      console.error("Media metadata error:", error);
+    }
 
-  // Pause
-  try {
-    mediaSession.setActionHandler("pause", () => {
-      audio.pause();
-    });
-  } catch {}
+    // Play
+    try {
+      mediaSession.setActionHandler("play", () => {
+        audio.play().catch(console.error);
+      });
+    } catch {}
 
-  // Next
-  try {
-    mediaSession.setActionHandler("nexttrack", () => {
-      nextHandle();
-    });
-  } catch {}
+    // Pause
+    try {
+      mediaSession.setActionHandler("pause", () => {
+        audio.pause();
+      });
+    } catch {}
 
-  // Previous
-  try {
-    mediaSession.setActionHandler("previoustrack", () => {
-      prevHandle();
-    });
-  } catch {}
+    // Next
+    try {
+      mediaSession.setActionHandler("nexttrack", () => {
+        nextHandle();
+      });
+    } catch {}
 
-  // Seek forward
-  try {
-    mediaSession.setActionHandler("seekforward", (details) => {
-      const offset = details.seekOffset ?? 10;
+    // Previous
+    try {
+      mediaSession.setActionHandler("previoustrack", () => {
+        prevHandle();
+      });
+    } catch {}
 
-      if (audio.duration && isFinite(audio.duration)) {
-        audio.currentTime = Math.min(
-          audio.currentTime + offset,
-          audio.duration
+    // Seek forward
+    try {
+      mediaSession.setActionHandler("seekforward", (details) => {
+        const offset = details.seekOffset ?? 10;
+
+        if (audio.duration && isFinite(audio.duration)) {
+          audio.currentTime = Math.min(
+            audio.currentTime + offset,
+            audio.duration
+          );
+        }
+      });
+    } catch {}
+
+    // Seek backward
+    try {
+      mediaSession.setActionHandler("seekbackward", (details) => {
+        const offset = details.seekOffset ?? 10;
+
+        audio.currentTime = Math.max(
+          audio.currentTime - offset,
+          0
         );
-      }
-    });
-  } catch {}
+      });
+    } catch {}
 
-  // Seek backward
-  try {
-    mediaSession.setActionHandler("seekbackward", (details) => {
-      const offset = details.seekOffset ?? 10;
+    // Seek to position
+    try {
+      mediaSession.setActionHandler("seekto", (details) => {
+        if (
+          details.seekTime !== undefined &&
+          audio.duration &&
+          isFinite(audio.duration)
+        ) {
+          audio.currentTime = Math.min(
+            Math.max(details.seekTime, 0),
+            audio.duration
+          );
+        }
+      });
+    } catch {}
 
-      audio.currentTime = Math.max(
-        audio.currentTime - offset,
-        0
-      );
-    });
-  } catch {}
+    return () => {
+      const actions = [
+        "play",
+        "pause",
+        "nexttrack",
+        "previoustrack",
+        "seekforward",
+        "seekbackward",
+        "seekto",
+      ] as const;
 
-  // Seek to position
-  try {
-    mediaSession.setActionHandler("seekto", (details) => {
-      if (
-        details.seekTime !== undefined &&
-        audio.duration &&
-        isFinite(audio.duration)
-      ) {
-        audio.currentTime = Math.min(
-          Math.max(details.seekTime, 0),
-          audio.duration
-        );
-      }
-    });
-  } catch {}
-
-  return () => {
-    const actions = [
-      "play",
-      "pause",
-      "nexttrack",
-      "previoustrack",
-      "seekforward",
-      "seekbackward",
-      "seekto",
-    ] as const;
-
-    actions.forEach((action) => {
-      try {
-        mediaSession.setActionHandler(action, null);
-      } catch {}
-    });
-  };
-}, [music, musicQueue]);
+      actions.forEach((action) => {
+        try {
+          mediaSession.setActionHandler(action, null);
+        } catch {}
+      });
+    };
+  }, [music, musicQueue]);
 
   // Apply volume
   useEffect(() => {
@@ -454,7 +568,7 @@ useEffect(() => {
 
       {/* Mobile Player */}
       <div className="md:hidden fixed bottom-[60px] left-0 right-0 z-[100] bg-[#191919] border-t border-white/10 px-3 py-2 shadow-2xl">
-        {/* Mobile Progress - Functional */}
+        {/* Mobile Progress */}
         <div className="w-full px-1 mb-2">
           <input
             type="range"
@@ -540,31 +654,6 @@ useEffect(() => {
             </button>
           </div>
         </div>
-
-        {/* Mobile Volume */}
-        {/* <div className="flex items-center gap-2 mt-2 px-1">
-          <GiSoundOn size={16} />
-
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            value={Muted ? 0 : Volume}
-            onChange={volumeHandle}
-            className="w-full cursor-pointer accent-[#E60A54]"
-            style={{
-              background: `linear-gradient(90deg, #E60A54 ${
-                (Muted ? 0 : Volume) * 100
-              }%, #555 ${(Muted ? 0 : Volume) * 100}%)`,
-            }}
-            aria-label="Volume"
-          />
-
-          <span className="text-[10px] text-white/50 w-8 text-right">
-            {Math.round((Muted ? 0 : Volume) * 100)}%
-          </span>
-        </div> */}
       </div>
 
       {/* Single Audio Element */}
@@ -580,13 +669,12 @@ useEffect(() => {
         preload="auto"
       />
 
-      {/* Fullscreen Player - React Portal */}
+      {/* Fullscreen Player */}
       {expanded &&
         typeof document !== "undefined" &&
         createPortal(
           <div className="fixed inset-0 z-[2147483647] bg-[#101010] text-white overflow-y-auto">
             <div className="min-h-[100dvh] flex flex-col items-center px-5 py-6 sm:px-10">
-
               {/* Header */}
               <div className="w-full max-w-5xl flex items-center justify-between">
                 <button
@@ -617,7 +705,6 @@ useEffect(() => {
 
               {/* Player Content */}
               <div className="flex-1 w-full max-w-5xl flex flex-col lg:flex-row items-center justify-center gap-10 lg:gap-16 py-10">
-
                 {/* Cover */}
                 <div className="w-full max-w-[min(75vw,420px)] lg:max-w-[440px] aspect-square rounded-2xl overflow-hidden image-shadow">
                   <img
@@ -664,6 +751,7 @@ useEffect(() => {
 
                     <div className="flex justify-between text-xs text-white/50 mt-2">
                       <span>{MusicTime}</span>
+
                       <span>
                         {audioRef.current?.duration &&
                         isFinite(audioRef.current.duration)
@@ -696,11 +784,7 @@ useEffect(() => {
                       className="w-16 h-16 rounded-full bg-[#E60A54] hover:bg-[#c90849] text-white flex items-center justify-center transition"
                       aria-label={Play ? "Pause" : "Play"}
                     >
-                      {Play ? (
-                        <BsPause size={32} />
-                      ) : (
-                        <BsPlay size={32} />
-                      )}
+                      {Play ? <BsPause size={32} /> : <BsPlay size={32} />}
                     </button>
 
                     <button
@@ -740,13 +824,51 @@ useEffect(() => {
                     />
                   </div>
 
+                  {/* Favorites and personal playlists */}
+                  <div className="grid grid-cols-2 gap-3 mt-5">
+                    <button
+                      onClick={toggleFavorite}
+                      className={`py-3 rounded-xl border flex items-center justify-center gap-2 transition ${
+                        isFavorite
+                          ? "bg-[#E60A54]/15 border-[#E60A54]/40 text-[#E60A54]"
+                          : "bg-white/5 border-white/10 hover:bg-white/10 text-white"
+                      }`}
+                    >
+                      <Heart
+                        size={19}
+                        fill={isFavorite ? "currentColor" : "none"}
+                      />
+
+                      <span className="text-sm">
+                        {isFavorite
+                          ? "Added to Favorites"
+                          : "Add to Favorites"}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => setPlaylistModal(true)}
+                      className="py-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center gap-2 transition"
+                    >
+                      <ListPlus size={19} />
+
+                      <span className="text-sm">
+                        Add to Playlist
+                      </span>
+                    </button>
+                  </div>
+
                   {/* Queue */}
                   <button
                     onClick={() => setOpen(true)}
                     className="w-full mt-8 py-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center gap-2 transition"
                   >
                     <LiaListAlt size={20} />
-                    <span className="text-sm">Playing Queue</span>
+
+                    <span className="text-sm">
+                      Playing Queue
+                    </span>
+
                     <span className="text-xs text-white/50">
                       ({Array.isArray(musicQueue) ? musicQueue.length : 0})
                     </span>
@@ -757,6 +879,115 @@ useEffect(() => {
               <p className="text-[10px] tracking-[3px] text-white/30">
                 MUSIVO · FEEL EVERY BEAT
               </p>
+
+              {/* Personal Playlist Modal */}
+              {playlistModal && (
+                <div className="fixed inset-0 z-[2147483647] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                  <div className="w-full max-w-md rounded-2xl bg-[#1b1b1b] border border-white/10 p-5 shadow-2xl">
+                    <div className="flex items-center justify-between mb-5">
+                      <h3 className="text-lg font-bold">
+                        Add to your playlist
+                      </h3>
+
+                      <button
+                        onClick={() => setPlaylistModal(false)}
+                        className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                        aria-label="Close playlists"
+                      >
+                        <X size={19} />
+                      </button>
+                    </div>
+
+                    {/* Create playlist */}
+                    <div className="flex gap-2 mb-5">
+                      <input
+                        value={newPlaylistName}
+                        onChange={(e) =>
+                          setNewPlaylistName(e.target.value)
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") createPlaylist();
+                        }}
+                        placeholder="New playlist name..."
+                        className="min-w-0 flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 outline-none focus:border-[#E60A54]"
+                      />
+
+                      <button
+                        onClick={createPlaylist}
+                        disabled={!newPlaylistName.trim()}
+                        className="px-4 rounded-xl bg-[#E60A54] hover:bg-[#c90849] disabled:opacity-40 flex items-center gap-1"
+                        aria-label="Create playlist"
+                      >
+                        <Plus size={18} />
+                        Create
+                      </button>
+                    </div>
+
+                    <div className="text-xs text-white/40 mb-2">
+                      YOUR PLAYLISTS
+                    </div>
+
+                    <div className="max-h-64 overflow-y-auto space-y-2">
+                      {userPlaylists.length === 0 ? (
+                        <p className="text-sm text-white/50 text-center py-6">
+                          You haven't created any playlists yet.
+                        </p>
+                      ) : (
+                        userPlaylists.map((playlist) => {
+                          const alreadyAdded = playlist.musics.some(
+                            (item) => item._id === music._id
+                          );
+
+                          return (
+                            <button
+                              key={playlist.id}
+                              onClick={() =>
+                                addMusicToPlaylist(playlist.id)
+                              }
+                              className="w-full flex items-center gap-3 p-3 rounded-xl bg-white/5 hover:bg-white/10 text-left transition"
+                            >
+                              <img
+                                src={playlist.image || music.image}
+                                alt={playlist.name}
+                                className="w-12 h-12 rounded-lg object-cover"
+                              />
+
+                              <div className="min-w-0 flex-1">
+                                <p className="font-medium truncate">
+                                  {playlist.name}
+                                </p>
+
+                                <p className="text-xs text-white/40">
+                                  {playlist.musics.length} songs
+                                </p>
+                              </div>
+
+                              {alreadyAdded ? (
+                                <Check
+                                  className="text-[#E60A54]"
+                                  size={20}
+                                />
+                              ) : (
+                                <Plus
+                                  size={20}
+                                  className="text-white/60"
+                                />
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => setPlaylistModal(false)}
+                      className="w-full mt-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 transition"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>,
           document.body

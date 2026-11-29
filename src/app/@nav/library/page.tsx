@@ -2,26 +2,31 @@
 
 import Address from "@/components/layouts/Address";
 import PlaylistCard from "@/components/playlist/PlaylistCard";
+import Link from "next/link";
 import { BiLibrary, BiHeart } from "react-icons/bi";
 
 const list = [
   {
     _id: "1",
-    name: "Favorite",
-    image: "/image/cute-pink-heart-aesthetic-wallpapers-for-phone-minimal-line-art-heart.jpg",
+    name: "Favorites",
+    image:
+      "/image/cute-pink-heart-aesthetic-wallpapers-for-phone-minimal-line-art-heart.jpg",
     musics: ["sada"],
+    link: "favorites"
   },
   {
     _id: "2",
     name: "Recently Played",
     image: "/image/photo-1518281361980-b26bfd556770.avif",
     musics: ["sada"],
+    link: "recentlyplayed"
   },
   {
     _id: "3",
     name: "My Playlist",
     image: "/image/31JSk-BC-3L._AC_UF894,1000_QL80_.jpg",
     musics: ["sada"],
+    link: "my-playlists"
   },
 ];
 
@@ -45,8 +50,8 @@ export default function LibraryPage() {
           </h1>
 
           <p className="mt-5 max-w-lg text-sm leading-7 text-white/70 md:text-base">
-            All your favorite music collections in one place.
-            Keep your favorite tracks and playlists close to you.
+            All your favorite music collections in one place. Keep your favorite
+            tracks and playlists close to you.
           </p>
 
           <div className="mt-8 flex items-center gap-3 text-sm text-white/80">
@@ -72,7 +77,21 @@ export default function LibraryPage() {
 
       <div className="grid grid-cols-2 gap-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-4">
         {list.map((item) => (
-          <PlaylistCard key={item._id} playlist={item} />
+          <Link href={`/${item.link}`}>
+            <div className=" cursor-pointer hover:scale-105 transition-all delay-75">
+              <div className=" rounded-xl image-shadow overflow-hidden relative">
+                <img
+                  src={item.image}
+                  className="w-full aspect-4/4 object-cover"
+                  alt=""
+                />
+                <div className=" absolute top-0 left-0 w-full h-full bg-black/10"></div>
+              </div>
+              <div className="p-1 pt-2">
+                <h3 className="font-bold text-[15px]">{item.name}</h3>
+              </div>
+            </div>
+          </Link>
         ))}
       </div>
     </main>

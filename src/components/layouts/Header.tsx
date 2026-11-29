@@ -45,7 +45,7 @@ const Header = () => {
               <li className="cursor-pointer">Home</li>
             </Link>
 
-            <Link href="/library">
+            <Link href="/recentlyplayed">
               <li className="cursor-pointer">Recently played</li>
             </Link>
           </ul>
